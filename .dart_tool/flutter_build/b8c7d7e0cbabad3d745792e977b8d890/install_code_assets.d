@@ -1,1 +1,0 @@
- C:\\My\ projects\\peleka_rider-v1.0\\.dart_tool\\flutter_build\\b8c7d7e0cbabad3d745792e977b8d890\\native_assets.json: 
