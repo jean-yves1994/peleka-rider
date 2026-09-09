@@ -1,0 +1,59 @@
+name: peleka_rider
+description: "Peleka Courier — Rider app for Kigali"
+publish_to: 'none'
+version: 1.0.0+2
+
+environment:
+  # Current stable line is Flutter 3.44.x / Dart 3.12.x.
+  sdk: ">=3.8.0 <4.0.0"
+  flutter: ">=3.41.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # State management (2.x — StateNotifier API used throughout)
+  flutter_riverpod: ^2.6.1
+
+  # HTTP
+  dio: ^5.7.0
+  http_parser: ^4.1.0
+
+  # Storage
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.3.3
+
+  # Routing
+  go_router: ^14.6.2
+
+  # Fonts
+  google_fonts: ^6.2.1
+
+  # Location + background GPS pings
+  geolocator: ^13.0.2
+
+  # Proof-of-delivery photos
+  image_picker: ^1.1.2
+
+  # Maps (OSM raster tiles — same stack as the admin dashboard)
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+
+  # Phone dialer + navigation hand-off
+  url_launcher: ^6.3.1
+
+  # Charts for earnings
+  fl_chart: ^0.69.2
+
+  # Utility
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
