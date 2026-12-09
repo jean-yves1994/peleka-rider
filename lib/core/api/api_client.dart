@@ -7,7 +7,7 @@ import 'app_exception.dart';
 
 const String kApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'https://peleka-server.vercel.app',
+  defaultValue: 'https://server.pelekaapp.com',
 );
 
 /// Every method throws [AppException] and nothing else — screens never see a
@@ -25,10 +25,6 @@ class ApiClient {
           contentType: 'application/json',
           responseType: ResponseType.json,
           headers: {
-            // ngrok's free tier serves an HTML interstitial to anything that
-            // looks like a browser. Harmless on Vercel.
-            'ngrok-skip-browser-warning': 'true',
-            'User-Agent': 'PelekaRiderApp/1.0 (Dart; Flutter)',
           },
         )) {
     dio.interceptors.add(InterceptorsWrapper(
@@ -39,20 +35,6 @@ class ApiClient {
         }
         if (kDebugMode) debugPrint('[api] → ${o.method} ${o.uri}');
         h.next(o);
-      },
-
-      onResponse: (r, h) {
-        // A tunnel warning page returns HTML with a 200.
-        if (r.data is String && (r.data as String).trimLeft().startsWith('<')) {
-          return h.reject(DioException(
-            requestOptions: r.requestOptions, response: r,
-            error: const AppException(
-              message: 'Service temporarily unavailable',
-              hint: 'This is on our side. Please try again shortly.',
-              kind: AppErrorKind.server),
-          ));
-        }
-        h.next(r);
       },
 
       onError: (err, h) async {
@@ -105,8 +87,6 @@ class ApiClient {
       final res = await Dio(BaseOptions(
         baseUrl: kApiBaseUrl,
         headers: {
-          'ngrok-skip-browser-warning': 'true',
-          'User-Agent': 'PelekaRiderApp/1.0 (Dart; Flutter)',
         },
       )).post('/api/auth/refresh', data: {'refresh_token': rt});
       final data = res.data['data'];
