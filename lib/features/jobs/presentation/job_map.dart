@@ -100,10 +100,11 @@ class _JobMapState extends ConsumerState<JobMap> {
     if (_didInitialFit || !mounted) return;
     _didInitialFit = true;
 
+    // Fit the active leg only. Showing the future drop-off in the initial
+    // camera bounds makes it look like the rider should head there already.
     final points = <LatLng>[
       ...routePoints,
-      widget.pickup,
-      widget.delivery,
+      _target,
       if (_riderPosition != null) _riderPosition!,
     ];
 
@@ -136,18 +137,20 @@ class _JobMapState extends ConsumerState<JobMap> {
 
   @override
   Widget build(BuildContext context) {
-    // Route from where the rider actually is (before pickup) or from the
-    // pickup point (after collection).
+    // Always route from the rider's live position. Before pickup, the target
+    // is the sender; only after pickup confirmation does it switch to the
+    // recipient. Never draw a pickup-to-delivery route as a pre-pickup route.
     final leg = (
-      from: widget.headingToPickup ? (_riderPosition ?? widget.pickup) : widget.pickup,
+      from: _riderPosition ?? widget.pickup,
       to: _target,
     );
     final routeAsync = ref.watch(routeProvider(leg));
     final route = routeAsync.valueOrNull;
 
-    // Real road geometry when we have it; straight line as a fallback so the
-    // map is never blank.
-    final linePoints = route?.points ?? [widget.pickup, widget.delivery];
+    // A straight-line approximation is shown only for the CURRENT leg.
+    // It is dashed and never implies that the rider should go to the future
+    // delivery destination before collecting the parcel.
+    final linePoints = route?.points ?? [leg.from, leg.to];
     final isRealRoute = route != null;
 
     if (isRealRoute) _fitToRoute(route.points);
@@ -199,13 +202,13 @@ class _JobMapState extends ConsumerState<JobMap> {
               child: _pin(AppColors.charcoal, Icons.trip_origin,
                   dimmed: !widget.headingToPickup),
             ),
-            Marker(
-              point: widget.delivery,
-              width: 38,
-              height: 38,
-              child: _pin(AppColors.black, Icons.location_on,
-                  dimmed: widget.headingToPickup),
-            ),
+            if (!widget.headingToPickup)
+              Marker(
+                point: widget.delivery,
+                width: 38,
+                height: 38,
+                child: _pin(AppColors.black, Icons.location_on),
+              ),
             if (_riderPosition != null)
               Marker(
                 point: _riderPosition!,
