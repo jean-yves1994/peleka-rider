@@ -35,6 +35,8 @@ dependencies:
 
   # Proof-of-delivery photos
   image_picker: ^1.1.2
+  path_provider: ^2.1.6
+  path: ^1.9.1
 
   # Maps (OSM raster tiles — same stack as the admin dashboard)
   flutter_map: ^7.0.2
