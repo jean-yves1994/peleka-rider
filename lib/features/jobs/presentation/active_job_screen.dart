@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'package:path/path.dart' as p;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,6 +33,8 @@ class ActiveJobScreen extends ConsumerStatefulWidget {
 
 class _S extends ConsumerState<ActiveJobScreen> {
   bool _busy = false;
+  final ImagePicker _picker = ImagePicker();
+  bool _recoveringLostPhoto = false;
 
   @override
   void initState() {
@@ -39,7 +43,32 @@ class _S extends ConsumerState<ActiveJobScreen> {
     // tracking pings start flowing.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(locationServiceProvider).setActiveShipment(widget.id);
+      _recoverLostCameraResult();
     });
+  }
+
+  /// Android may destroy the activity while the external camera is open.
+  /// Recover the captured image when Flutter recreates the app.
+  Future<void> _recoverLostCameraResult() async {
+    if (_recoveringLostPhoto) return;
+    _recoveringLostPhoto = true;
+    try {
+      final response = await _picker.retrieveLostData();
+      if (response.isEmpty) return;
+      if (response.files != null && response.files!.isNotEmpty) {
+        if (mounted) {
+          context.showMessage(
+            'A camera photo was recovered. Please reopen the pickup or delivery step to attach it.',
+          );
+        }
+      } else if (response.exception != null && mounted) {
+        context.showMessage('The previous camera capture could not be recovered. Please take the photo again.');
+      }
+    } catch (_) {
+      // Recovery is best-effort; normal capture remains available.
+    } finally {
+      _recoveringLostPhoto = false;
+    }
   }
 
   @override
@@ -163,7 +192,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
     // Proof photos must be captured live. Gallery uploads are deliberately
     // excluded so an old image cannot be used as pickup/delivery evidence.
     try {
-      final picked = await ImagePicker().pickImage(
+      final picked = await _picker.pickImage(
         source: ImageSource.camera,
         imageQuality: 72,
         maxWidth: 1600,
@@ -172,10 +201,18 @@ class _S extends ConsumerState<ActiveJobScreen> {
       );
       if (picked == null) return null;
 
-      final file = File(picked.path);
-      if (!await file.exists()) {
+      final source = File(picked.path);
+      if (!await source.exists()) {
         throw const FileSystemException('The camera image is no longer available.');
       }
+
+      // Persist the camera result in app-owned temporary storage before any
+      // network work. Android's cache-backed picker file may be reclaimed.
+      final tempDir = await getTemporaryDirectory();
+      final extension = p.extension(picked.path).isEmpty ? '.jpg' : p.extension(picked.path);
+      final file = await source.copy(
+        p.join(tempDir.path, 'proof_${DateTime.now().microsecondsSinceEpoch}$extension'),
+      );
 
       // Vercel serverless request-body limit is 4.5 MB. Keep a margin for
       // multipart overhead and return a clear retry instruction.
