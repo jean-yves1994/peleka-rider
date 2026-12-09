@@ -34,6 +34,7 @@ class ActiveJobScreen extends ConsumerStatefulWidget {
 class _S extends ConsumerState<ActiveJobScreen> {
   bool _busy = false;
   final ImagePicker _picker = ImagePicker();
+  XFile? _recoveredPhoto;
   bool _recoveringLostPhoto = false;
 
   @override
@@ -56,9 +57,10 @@ class _S extends ConsumerState<ActiveJobScreen> {
       final response = await _picker.retrieveLostData();
       if (response.isEmpty) return;
       if (response.files != null && response.files!.isNotEmpty) {
+        _recoveredPhoto = response.files!.first;
         if (mounted) {
           context.showMessage(
-            'A camera photo was recovered. Please reopen the pickup or delivery step to attach it.',
+            'Your previous camera photo was recovered. Tap the confirmation button to attach it.',
           );
         }
       } else if (response.exception != null && mounted) {
@@ -192,13 +194,15 @@ class _S extends ConsumerState<ActiveJobScreen> {
     // Proof photos must be captured live. Gallery uploads are deliberately
     // excluded so an old image cannot be used as pickup/delivery evidence.
     try {
-      final picked = await _picker.pickImage(
-        source: ImageSource.camera,
-        imageQuality: 72,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        requestFullMetadata: false,
-      );
+      final picked = _recoveredPhoto ??
+          await _picker.pickImage(
+            source: ImageSource.camera,
+            imageQuality: 72,
+            maxWidth: 1600,
+            maxHeight: 1600,
+            requestFullMetadata: false,
+          );
+      _recoveredPhoto = null;
       if (picked == null) return null;
 
       final source = File(picked.path);
