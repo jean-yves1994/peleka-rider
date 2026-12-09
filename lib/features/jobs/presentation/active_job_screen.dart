@@ -138,11 +138,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
       File? photo;
 
       if (proofKind != null) {
-        photo = await _capturePhoto(
-          next == RiderFlow.delivered
-              ? 'Take a photo of the parcel at delivery'
-              : 'Take a photo of the parcel at pickup',
-        );
+        photo = await _capturePhoto();
         if (photo == null) {
           if (mounted) {
             context.showMessage('A live camera photo is required to continue.');
@@ -190,7 +186,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
     }
   }
 
-  Future<File?> _capturePhoto(String prompt) async {
+  Future<File?> _capturePhoto() async {
     // Proof photos must be captured live. Gallery uploads are deliberately
     // excluded so an old image cannot be used as pickup/delivery evidence.
     try {
