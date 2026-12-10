@@ -534,91 +534,114 @@ class _PartyCard extends StatelessWidget {
               width: highlighted ? 1.6 : 1),
         ),
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (!readOnly) Row(children: [
-            Container(
-              width: 32, height: 32,
-              decoration: BoxDecoration(
-                  color: AppColors.cloud, borderRadius: BorderRadius.circular(10)),
-              child: Icon(icon, size: 16, color: AppColors.charcoal)),
-            const SizedBox(width: 10),
-            Text(heading, style: const TextStyle(
-                fontSize: 10.5, fontWeight: FontWeight.w800,
-                color: AppColors.ash, letterSpacing: 1)),
-            const Spacer(),
-            if (highlighted)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                    color: AppColors.black, borderRadius: BorderRadius.circular(999)),
-                child: const Text('NEXT STOP', style: TextStyle(
-                    fontSize: 9, fontWeight: FontWeight.w800,
-                    color: Colors.white, letterSpacing: 0.5))),
-          ]),
-          const SizedBox(height: 12),
-          Text(name, style: const TextStyle(
-              fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.charcoal)),
-          // Delivered history remains read-only, but the rider must still
-          // be able to review the pickup/delivery address and city.
-          const SizedBox(height: 3),
-          Text(address, style: const TextStyle(fontSize: 12.5, color: AppColors.graphite)),
-          if (city != null && city!.trim().isNotEmpty)
-            Text(city!, style: const TextStyle(fontSize: 11.5, color: AppColors.ash)),
-          if (!readOnly && notes != null && notes!.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                    color: AppColors.cloud, borderRadius: BorderRadius.circular(11)),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.sticky_note_2_outlined, size: 13, color: AppColors.ash),
-                  const SizedBox(width: 7),
-                  Expanded(child: Text(notes!, style: const TextStyle(
-                      fontSize: 11.5, color: AppColors.graphite, height: 1.35))),
-                ]),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Row(children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.phone, size: 16),
-                  label: const Text('Call'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.success,
-                    side: const BorderSide(color: Color(0xFFBBE5C8)),
-                    padding: const EdgeInsets.symmetric(vertical: 12)),
-                  onPressed: onCall),
-              ),
-              const SizedBox(width: 10),
-              if (onNavigate != null)
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!readOnly)
+              Row(children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                      color: AppColors.cloud,
+                      borderRadius: BorderRadius.circular(10)),
+                  child: Icon(icon, size: 16, color: AppColors.charcoal),
+                ),
+                const SizedBox(width: 10),
+                Text(heading, style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ash,
+                    letterSpacing: 1)),
+                const Spacer(),
+                if (highlighted)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                        color: AppColors.black,
+                        borderRadius: BorderRadius.circular(999)),
+                    child: const Text('NEXT STOP', style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: 0.5)),
+                  ),
+              ]),
+            const SizedBox(height: 12),
+            Text(name, style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal)),
+            const SizedBox(height: 3),
+            Text(address, style: const TextStyle(
+                fontSize: 12.5, color: AppColors.graphite)),
+            if (city != null && city!.trim().isNotEmpty)
+              Text(city!, style: const TextStyle(
+                  fontSize: 11.5, color: AppColors.ash)),
+            if (!readOnly) ...[
+              if (notes != null && notes!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                      color: AppColors.cloud,
+                      borderRadius: BorderRadius.circular(11)),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.sticky_note_2_outlined,
+                            size: 13, color: AppColors.ash),
+                        const SizedBox(width: 7),
+                        Expanded(child: Text(notes!, style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.graphite,
+                            height: 1.35))),
+                      ]),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    icon: const Icon(Icons.navigation_outlined, size: 16),
-                    label: const Text('Navigate'),
+                    icon: const Icon(Icons.phone, size: 16),
+                    label: const Text('Call'),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12)),
-                    onPressed: onNavigate),
-                )
-              else
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.cloud,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      'Available after pickup',
-                      style: TextStyle(fontSize: 12, color: AppColors.ash),
-                    ),
+                        foregroundColor: AppColors.success,
+                        side: const BorderSide(color: Color(0xFFBBE5C8)),
+                        padding: const EdgeInsets.symmetric(vertical: 12)),
+                    onPressed: onCall,
                   ),
                 ),
-            ]),
+                const SizedBox(width: 10),
+                if (onNavigate != null)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.navigation_outlined, size: 16),
+                      label: const Text('Navigate'),
+                      style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12)),
+                      onPressed: onNavigate,
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.cloud,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text('Available after pickup',
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.ash)),
+                    ),
+                  ),
+              ]),
+            ],
           ],
-        ]),
+        ),
       );
 }
 
