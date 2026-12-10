@@ -181,6 +181,21 @@ class AppException implements Exception {
           message: "That step isn't available yet",
           hint: 'Pull down to refresh and try again.',
           kind: AppErrorKind.conflict);
+      case 'RIDER_NOT_AT_PICKUP':
+        return const AppException(
+          message: 'You are not at the pickup location',
+          hint: 'Go to the pickup point and refresh your GPS location before confirming.',
+          kind: AppErrorKind.validation);
+      case 'RIDER_NOT_AT_DELIVERY':
+        return const AppException(
+          message: 'You are not at the delivery location',
+          hint: 'Go to the delivery point and refresh your GPS location before confirming.',
+          kind: AppErrorKind.validation);
+      case 'GPS_LOCATION_REQUIRED':
+        return const AppException(
+          message: 'Your current location is required',
+          hint: 'Turn on GPS and allow precise location access, then try again.',
+          kind: AppErrorKind.validation);
       case 'PROOF_REQUIRED':
         return const AppException(
           message: 'A photo is required first', hint: 'Take a photo, then confirm.',
