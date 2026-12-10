@@ -73,11 +73,13 @@ class JobRepository {
   }
 
   Future<void> updateStatus(String shipmentId, String status,
-      {double? lat, double? lng, String? note}) async {
+      {double? lat, double? lng, double? accuracyM, DateTime? locationTimestamp, String? note}) async {
     await _api.patch('/api/shipments/$shipmentId/status', body: {
       'status': status,
       if (lat != null) 'lat': lat,
       if (lng != null) 'lng': lng,
+      if (accuracyM != null) 'accuracy_m': accuracyM,
+      if (locationTimestamp != null) 'location_timestamp': locationTimestamp.toUtc().toIso8601String(),
       if (note != null) 'note': note,
     });
   }
@@ -91,6 +93,8 @@ class JobRepository {
     required File file,
     double? lat,
     double? lng,
+    double? accuracyM,
+    DateTime? locationTimestamp,
   }) async {
     final name = file.path.split(Platform.pathSeparator).last;
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
@@ -110,6 +114,8 @@ class JobRepository {
       ),
       if (lat != null) 'lat': lat.toString(),
       if (lng != null) 'lng': lng.toString(),
+      if (accuracyM != null) 'accuracy_m': accuracyM.toString(),
+      if (locationTimestamp != null) 'location_timestamp': locationTimestamp.toUtc().toIso8601String(),
     });
 
     await _api.postForm('/api/shipments/$shipmentId/proofs', form);
