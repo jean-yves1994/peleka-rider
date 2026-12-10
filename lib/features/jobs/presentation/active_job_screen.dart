@@ -40,10 +40,22 @@ class _S extends ConsumerState<ActiveJobScreen> {
   @override
   void initState() {
     super.initState();
-    // Tell the location service this is the live job so customer-facing
-    // tracking pings start flowing.
-    // Tracking is enabled only after shipment details confirm this is active.
-
+    // Listen once when the screen is created. Riverpod 2.x supports
+    // fireImmediately on listenManual (not on ref.listen in build).
+    ref.listenManual<AsyncValue<Shipment>>(
+      jobDetailProvider(widget.id),
+      (previous, next) {
+        next.whenData((shipment) {
+          if (shipment.status == 'delivered') {
+            ref.read(locationServiceProvider).setActiveShipment(null);
+          } else {
+            ref.read(locationServiceProvider).setActiveShipment(widget.id);
+            if (previous?.valueOrNull == null) _recoverLostCameraResult();
+          }
+        });
+      },
+      fireImmediately: true,
+    );
   }
 
   /// Android may destroy the activity while the external camera is open.
@@ -302,16 +314,6 @@ class _S extends ConsumerState<ActiveJobScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<AsyncValue<Shipment>>(jobDetailProvider(widget.id), (previous, next) {
-      next.whenData((shipment) {
-        if (shipment.status == 'delivered') {
-          ref.read(locationServiceProvider).setActiveShipment(null);
-        } else {
-          ref.read(locationServiceProvider).setActiveShipment(widget.id);
-          if (previous?.valueOrNull == null) _recoverLostCameraResult();
-        }
-      });
-    }, fireImmediately: true);
     final job = ref.watch(jobDetailProvider(widget.id));
 
     return Scaffold(

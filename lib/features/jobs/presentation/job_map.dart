@@ -163,10 +163,12 @@ class _JobMapState extends ConsumerState<JobMap> {
         options: MapOptions(
           initialCenter: _target,
           initialZoom: 14,
-          interactionOptions: const InteractionOptions(
-            flags: widget.readOnly ? InteractiveFlag.none : InteractiveFlag.pinchZoom |
-                InteractiveFlag.drag |
-                InteractiveFlag.doubleTapZoom,
+          interactionOptions: InteractionOptions(
+            flags: widget.readOnly
+                ? InteractiveFlag.none
+                : (InteractiveFlag.pinchZoom |
+                    InteractiveFlag.drag |
+                    InteractiveFlag.doubleTapZoom),
           ),
         ),
         children: [
