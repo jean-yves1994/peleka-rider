@@ -42,10 +42,8 @@ class _S extends ConsumerState<ActiveJobScreen> {
     super.initState();
     // Tell the location service this is the live job so customer-facing
     // tracking pings start flowing.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(locationServiceProvider).setActiveShipment(widget.id);
-      _recoverLostCameraResult();
-    });
+    // Tracking is enabled only after shipment details confirm this is active.
+
   }
 
   /// Android may destroy the activity while the external camera is open.
@@ -304,6 +302,16 @@ class _S extends ConsumerState<ActiveJobScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Shipment>>(jobDetailProvider(widget.id), (previous, next) {
+      next.whenData((shipment) {
+        if (shipment.status == 'delivered') {
+          ref.read(locationServiceProvider).setActiveShipment(null);
+        } else {
+          ref.read(locationServiceProvider).setActiveShipment(widget.id);
+          if (previous?.valueOrNull == null) _recoverLostCameraResult();
+        }
+      });
+    }, fireImmediately: true);
     final job = ref.watch(jobDetailProvider(widget.id));
 
     return Scaffold(
@@ -312,7 +320,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.canPop() ? context.pop() : context.go('/home')),
-        title: const Text('Active delivery'),
+        title: Text(ref.watch(jobDetailProvider(widget.id)).valueOrNull?.status == 'delivered' ? 'Delivery details' : 'Active delivery'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -334,6 +342,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
   }
 
   Widget _body(Shipment s) {
+    final readOnly = s.status == 'delivered';
     final pickup = LatLng(s.pickupLat, s.pickupLng);
     final delivery = LatLng(s.deliveryLat, s.deliveryLng);
     // Fail closed: only the three backend-confirmed post-pickup states
@@ -353,6 +362,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
           pickup: pickup,
           delivery: delivery,
           headingToPickup: headingToPickup,
+          readOnly: readOnly,
           onNavigate: () => headingToPickup
               ? _navigate(s.pickupLat, s.pickupLng, s.pickupAddress)
               : _navigate(s.deliveryLat, s.deliveryLng, s.deliveryAddress),
@@ -393,6 +403,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
               city: s.pickupCity,
               notes: s.pickupNotes,
               highlighted: headingToPickup,
+              readOnly: readOnly,
               onCall: () => _call(s.senderPhone, 'Sender'),
               onNavigate: headingToPickup
                   ? () => _navigate(s.pickupLat, s.pickupLng, s.pickupAddress)
@@ -407,6 +418,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
               city: s.deliveryCity,
               notes: s.deliveryNotes,
               highlighted: !headingToPickup,
+              readOnly: readOnly,
               onCall: () => _call(s.recipientPhone, 'Recipient'),
               onNavigate: headingToPickup
                   ? null
@@ -439,6 +451,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
 
   /// The one action that matters, always reachable.
   Widget _actionBar(Shipment s) {
+    if (s.status == 'delivered') return const SizedBox.shrink();
     final label = RiderFlow.nextLabel(s.status);
     if (label == null) return const SizedBox.shrink();
 
@@ -499,13 +512,14 @@ class _PartyCard extends StatelessWidget {
   final String? city;
   final String? notes;
   final bool highlighted;
+  final bool readOnly;
   final VoidCallback onCall;
   final VoidCallback? onNavigate;
 
   const _PartyCard({
     required this.icon, required this.heading, required this.name,
     required this.address, this.city, this.notes,
-    required this.highlighted, required this.onCall, required this.onNavigate,
+    required this.highlighted, this.readOnly = false, required this.onCall, required this.onNavigate,
   });
 
   @override
@@ -519,7 +533,7 @@ class _PartyCard extends StatelessWidget {
         ),
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+          if (!readOnly) Row(children: [
             Container(
               width: 32, height: 32,
               decoration: BoxDecoration(
