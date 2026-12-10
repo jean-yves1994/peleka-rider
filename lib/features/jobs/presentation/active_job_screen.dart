@@ -533,7 +533,7 @@ class _PartyCard extends StatelessWidget {
         ),
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+          if (!readOnly) Row(children: [
             Container(
               width: 32, height: 32,
               decoration: BoxDecoration(
