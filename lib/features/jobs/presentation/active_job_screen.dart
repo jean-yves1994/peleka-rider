@@ -42,15 +42,8 @@ class _S extends ConsumerState<ActiveJobScreen> {
     super.initState();
     // Tell the location service this is the live job so customer-facing
     // tracking pings start flowing.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final status = ref.read(jobDetailProvider(widget.id)).valueOrNull?.status;
-      if (status != 'delivered') {
-        ref.read(locationServiceProvider).setActiveShipment(widget.id);
-        _recoverLostCameraResult();
-      } else {
-        ref.read(locationServiceProvider).setActiveShipment(null);
-      }
-    });
+    // Tracking is enabled only after shipment details confirm this is active.
+
   }
 
   /// Android may destroy the activity while the external camera is open.
@@ -309,6 +302,16 @@ class _S extends ConsumerState<ActiveJobScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Shipment>>(jobDetailProvider(widget.id), (previous, next) {
+      next.whenData((shipment) {
+        if (shipment.status == 'delivered') {
+          ref.read(locationServiceProvider).setActiveShipment(null);
+        } else {
+          ref.read(locationServiceProvider).setActiveShipment(widget.id);
+          if (previous?.valueOrNull == null) _recoverLostCameraResult();
+        }
+      });
+    }, fireImmediately: true);
     final job = ref.watch(jobDetailProvider(widget.id));
 
     return Scaffold(
