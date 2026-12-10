@@ -25,6 +25,7 @@ class JobMap extends ConsumerStatefulWidget {
 
   /// Opens Google Maps / Waze for the active leg.
   final VoidCallback onNavigate;
+  final bool readOnly;
 
   const JobMap({
     super.key,
@@ -32,6 +33,7 @@ class JobMap extends ConsumerStatefulWidget {
     required this.delivery,
     required this.headingToPickup,
     required this.onNavigate,
+    this.readOnly = false,
   });
 
   @override
@@ -48,14 +50,14 @@ class _JobMapState extends ConsumerState<JobMap> {
   @override
   void initState() {
     super.initState();
-    _startTrackingRider();
+    if (!widget.readOnly) _startTrackingRider();
   }
 
   @override
   void didUpdateWidget(JobMap old) {
     super.didUpdateWidget(old);
     // The leg flipped (parcel collected) — refit so the new destination shows.
-    if (old.headingToPickup != widget.headingToPickup) _didInitialFit = false;
+    if (old.headingToPickup != widget.headingToPickup || old.readOnly != widget.readOnly) _didInitialFit = false;
   }
 
   @override
@@ -141,8 +143,8 @@ class _JobMapState extends ConsumerState<JobMap> {
     // is the sender; only after pickup confirmation does it switch to the
     // recipient. Never draw a pickup-to-delivery route as a pre-pickup route.
     final leg = (
-      from: _riderPosition ?? widget.pickup,
-      to: _target,
+      from: widget.readOnly ? widget.pickup : (_riderPosition ?? widget.pickup),
+      to: widget.readOnly ? widget.delivery : _target,
     );
     final routeAsync = ref.watch(routeProvider(leg));
     final route = routeAsync.valueOrNull;
@@ -162,7 +164,7 @@ class _JobMapState extends ConsumerState<JobMap> {
           initialCenter: _target,
           initialZoom: 14,
           interactionOptions: const InteractionOptions(
-            flags: InteractiveFlag.pinchZoom |
+            flags: widget.readOnly ? InteractiveFlag.none : InteractiveFlag.pinchZoom |
                 InteractiveFlag.drag |
                 InteractiveFlag.doubleTapZoom,
           ),
@@ -209,7 +211,7 @@ class _JobMapState extends ConsumerState<JobMap> {
                 height: 38,
                 child: _pin(AppColors.black, Icons.location_on),
               ),
-            if (_riderPosition != null)
+            if (!widget.readOnly && _riderPosition != null)
               Marker(
                 point: _riderPosition!,
                 width: 44,
@@ -221,7 +223,7 @@ class _JobMapState extends ConsumerState<JobMap> {
       ),
 
       // Distance + ETA along the actual road
-      if (route != null)
+      if (!widget.readOnly && route != null)
         Positioned(
           left: 12,
           top: 12,
@@ -230,7 +232,7 @@ class _JobMapState extends ConsumerState<JobMap> {
             text: '${route.distanceLabel} · ${route.durationLabel}',
           ),
         ),
-      if (routeAsync.isLoading)
+      if (!widget.readOnly && routeAsync.isLoading)
         const Positioned(
           left: 12,
           top: 12,
@@ -238,7 +240,7 @@ class _JobMapState extends ConsumerState<JobMap> {
         ),
 
       // Recenter — riders pan around, and getting back shouldn't be fiddly
-      Positioned(
+      if (!widget.readOnly) Positioned(
         right: 12,
         top: 12,
         child: _RoundButton(
@@ -247,7 +249,7 @@ class _JobMapState extends ConsumerState<JobMap> {
         ),
       ),
 
-      Positioned(
+      if (!widget.readOnly) Positioned(
         right: 12,
         bottom: 12,
         child: FloatingActionButton.extended(
