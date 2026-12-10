@@ -558,12 +558,13 @@ class _PartyCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(name, style: const TextStyle(
               fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.charcoal)),
-          if (!readOnly) ...[
-            const SizedBox(height: 3),
-            Text(address, style: const TextStyle(fontSize: 12.5, color: AppColors.graphite)),
-            if (city != null)
-              Text(city!, style: const TextStyle(fontSize: 11.5, color: AppColors.ash)),
-            if (notes != null && notes!.isNotEmpty) ...[
+          // Delivered history remains read-only, but the rider must still
+          // be able to review the pickup/delivery address and city.
+          const SizedBox(height: 3),
+          Text(address, style: const TextStyle(fontSize: 12.5, color: AppColors.graphite)),
+          if (city != null && city!.trim().isNotEmpty)
+            Text(city!, style: const TextStyle(fontSize: 11.5, color: AppColors.ash)),
+          if (!readOnly && notes != null && notes!.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
                 width: double.infinity,
