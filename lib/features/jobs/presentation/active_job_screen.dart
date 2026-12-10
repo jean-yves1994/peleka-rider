@@ -135,8 +135,10 @@ class _S extends ConsumerState<ActiveJobScreen> {
     setState(() => _busy = true);
     try {
       final proofKind = RiderFlow.requiredProofFor(next);
-      File? photo;
+      final requiresGeofence =
+          next == RiderFlow.pickedUp || next == RiderFlow.delivered;
 
+      File? photo;
       if (proofKind != null) {
         photo = await _capturePhoto();
         if (photo == null) {
@@ -147,7 +149,22 @@ class _S extends ConsumerState<ActiveJobScreen> {
         }
       }
 
+      // Obtain a fresh GPS fix after capture so the location timestamp is
+      // current when the proof is uploaded and the status is confirmed.
       final pos = await ref.read(locationServiceProvider).currentPosition();
+      if (requiresGeofence && pos == null) {
+        if (mounted) context.showMessage(
+          'Unable to get your current location. Enable GPS and try again.',
+        );
+        return;
+      }
+      if (requiresGeofence && pos!.accuracy > 50) {
+        if (mounted) context.showMessage(
+          'GPS accuracy is ${pos.accuracy.toStringAsFixed(0)}m. Move to an open area and refresh your location.',
+        );
+        return;
+      }
+
       final repo = ref.read(jobRepositoryProvider);
 
       // Upload proof first. The backend status transition must never succeed
@@ -159,14 +176,36 @@ class _S extends ConsumerState<ActiveJobScreen> {
           file: photo,
           lat: pos?.latitude,
           lng: pos?.longitude,
+          accuracyM: pos?.accuracy,
+          locationTimestamp: pos?.timestamp,
         );
+      }
+
+      // Refresh once more after the upload. The backend independently
+      // checks the status transition, so its GPS timestamp must also be fresh.
+      final confirmationPos = requiresGeofence
+          ? await ref.read(locationServiceProvider).currentPosition()
+          : pos;
+      if (requiresGeofence && confirmationPos == null) {
+        if (mounted) context.showMessage(
+          'Unable to refresh your location. Stay at the stop and try again.',
+        );
+        return;
+      }
+      if (requiresGeofence && confirmationPos!.accuracy > 50) {
+        if (mounted) context.showMessage(
+          'GPS accuracy is ${confirmationPos.accuracy.toStringAsFixed(0)}m. Move to an open area and retry.',
+        );
+        return;
       }
 
       await repo.updateStatus(
         s.id,
         next,
-        lat: pos?.latitude,
-        lng: pos?.longitude,
+        lat: confirmationPos?.latitude,
+        lng: confirmationPos?.longitude,
+        accuracyM: confirmationPos?.accuracy,
+        locationTimestamp: confirmationPos?.timestamp,
       );
 
       ref.invalidate(jobDetailProvider(widget.id));
