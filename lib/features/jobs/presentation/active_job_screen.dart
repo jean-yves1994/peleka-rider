@@ -181,13 +181,31 @@ class _S extends ConsumerState<ActiveJobScreen> {
         );
       }
 
+      // Refresh once more after the upload. The backend independently
+      // checks the status transition, so its GPS timestamp must also be fresh.
+      final confirmationPos = requiresGeofence
+          ? await ref.read(locationServiceProvider).currentPosition()
+          : pos;
+      if (requiresGeofence && confirmationPos == null) {
+        if (mounted) context.showMessage(
+          'Unable to refresh your location. Stay at the stop and try again.',
+        );
+        return;
+      }
+      if (requiresGeofence && confirmationPos!.accuracy > 50) {
+        if (mounted) context.showMessage(
+          'GPS accuracy is ${confirmationPos.accuracy.toStringAsFixed(0)}m. Move to an open area and retry.',
+        );
+        return;
+      }
+
       await repo.updateStatus(
         s.id,
         next,
-        lat: pos?.latitude,
-        lng: pos?.longitude,
-        accuracyM: pos?.accuracy,
-        locationTimestamp: pos?.timestamp,
+        lat: confirmationPos?.latitude,
+        lng: confirmationPos?.longitude,
+        accuracyM: confirmationPos?.accuracy,
+        locationTimestamp: confirmationPos?.timestamp,
       );
 
       ref.invalidate(jobDetailProvider(widget.id));
