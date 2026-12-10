@@ -4,14 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'api_client.dart';
 
-/// One GPS subscription feeding two endpoints:
-///
-///   POST /api/rider/location        → heartbeat for the admin live map
-///   POST /api/shipments/:id/track   → live trail on the customer's screen
-///
-/// Throttled to one ping per 10s with a 15m distance filter, so a stationary
-/// rider doesn't drain battery or hammer the database. A failed ping never
-/// kills the stream — riders lose signal constantly in Kigali.
+/// One GPS subscription feeding the admin live map and customer tracking trail.
 class LocationService {
   final ApiClient _api;
   StreamSubscription<Position>? _sub;
@@ -22,8 +15,6 @@ class LocationService {
   LocationService(this._api);
 
   bool get isRunning => _sub != null;
-
-  /// The job currently being worked, so tracking pings reach the customer.
   void setActiveShipment(String? id) => _activeShipmentId = id;
 
   Future<bool> start() async {
@@ -61,13 +52,30 @@ class LocationService {
     _activeShipmentId = null;
   }
 
+  /// Fetch a fresh GPS fix for a pickup/delivery confirmation.
+  ///
+  /// Do not reuse the background stream's last position: it may be stale by
+  /// the time the rider has driven to the next stop or finished taking a photo.
   Future<Position?> currentPosition() async {
-    if (_last != null) return _last;
     try {
-      return await Geolocator.getCurrentPosition(
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      ).timeout(const Duration(seconds: 8));
-    } catch (_) {
+      ).timeout(const Duration(seconds: 12));
+      _last = position;
+      return position;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[location] fresh position failed: $e');
       return null;
     }
   }
@@ -85,14 +93,12 @@ class LocationService {
       'accuracy_m': p.accuracy,
     };
 
-    // Heartbeat — admin live map.
     try {
       await _api.post('/api/rider/location', body: body);
     } catch (e) {
       if (kDebugMode) debugPrint('[location] heartbeat failed: $e');
     }
 
-    // Trail — customer tracking screen.
     final id = _activeShipmentId;
     if (id != null) {
       try {
