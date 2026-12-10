@@ -122,9 +122,14 @@ class AppException implements Exception {
           kind: AppErrorKind.notFound, code: code, status: status, cause: e,
         );
       case 409:
+        final technicalTransition = serverMessage?.toLowerCase().startsWith('illegal transition:') == true;
         return AppException(
-          message: _presentable(serverMessage) ? serverMessage! : 'This has already changed',
-          hint: 'Pull down to refresh and see the latest.',
+          message: technicalTransition
+              ? 'This shipment step is no longer available'
+              : (_presentable(serverMessage) ? serverMessage! : 'This has already changed'),
+          hint: technicalTransition
+              ? 'Refresh the shipment to see the latest status and next step.'
+              : 'Pull down to refresh and see the latest.',
           kind: AppErrorKind.conflict, code: code, status: status, cause: e,
         );
       case 413:
