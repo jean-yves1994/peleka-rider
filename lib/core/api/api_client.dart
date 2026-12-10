@@ -66,6 +66,13 @@ class ApiClient {
 
         final friendly = AppException.from(err);
         if (kDebugMode) {
+          // Diagnostic details for API failures. Never print request headers or tokens.
+          debugPrint('[api] ERROR DETAILS');
+          debugPrint('[api] status: ${err.response?.statusCode}');
+          final responseBody = err.response?.data;
+          debugPrint('[api] response: ${responseBody == null ? '(empty)' : responseBody.toString().substring(0, responseBody.toString().length.clamp(0, 1000))}');
+          debugPrint('[api] message: ${err.message}');
+          debugPrint('[api] request content-type: ${req.contentType}');
           debugPrint('[api] ✗ ${req.method} ${req.uri} '
               '→ ${friendly.status ?? err.type.name} ${friendly.code ?? ''}');
         }
@@ -112,7 +119,11 @@ class ApiClient {
       _run(() => dio.patch(p, data: body));
   Future<Map<String, dynamic>> delete(String p) => _run(() => dio.delete(p));
   Future<Map<String, dynamic>> postForm(String p, FormData form) =>
-      _run(() => dio.post(p, data: form));
+      _run(() => dio.post(
+        p,
+        data: form,
+        options: Options(contentType: Headers.multipartFormDataContentType),
+      ));
 
   Future<Map<String, dynamic>> _run(Future<Response> Function() call) async {
     try {
