@@ -70,7 +70,8 @@ class ApiClient {
           debugPrint('[api] ERROR DETAILS');
           debugPrint('[api] status: ${err.response?.statusCode}');
           final responseBody = err.response?.data;
-          debugPrint('[api] response: ${responseBody == null ? '(empty)' : responseBody.toString().substring(0, responseBody.toString().length.clamp(0, 1000))}');
+          final responseText = responseBody?.toString() ?? '(empty)';
+          debugPrint('[api] response: ${responseText.length > 1000 ? responseText.substring(0, 1000) : responseText}');
           debugPrint('[api] message: ${err.message}');
           debugPrint('[api] request content-type: ${req.contentType}');
           debugPrint('[api] ✗ ${req.method} ${req.uri} '
