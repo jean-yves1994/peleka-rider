@@ -147,7 +147,20 @@ class _S extends ConsumerState<ActiveJobScreen> {
         }
       }
 
+      final requiresGeofence = next == RiderFlow.pickedUp || next == RiderFlow.delivered;
       final pos = await ref.read(locationServiceProvider).currentPosition();
+      if (requiresGeofence && pos == null) {
+        if (mounted) context.showMessage(
+          'We could not get your current location. Turn on GPS, allow precise location for Peleka Rider, and try again.',
+        );
+        return;
+      }
+      if (requiresGeofence && pos!.accuracy > 50) {
+        if (mounted) context.showMessage(
+          'Your GPS signal is not accurate enough (' + pos.accuracy.round().toString() + 'm). Move to an open area and refresh your location.',
+        );
+        return;
+      }
       final repo = ref.read(jobRepositoryProvider);
 
       // Upload proof first. The backend status transition must never succeed
@@ -159,6 +172,8 @@ class _S extends ConsumerState<ActiveJobScreen> {
           file: photo,
           lat: pos?.latitude,
           lng: pos?.longitude,
+          accuracyM: pos?.accuracy,
+          locationTimestamp: pos?.timestamp,
         );
       }
 
@@ -167,6 +182,8 @@ class _S extends ConsumerState<ActiveJobScreen> {
         next,
         lat: pos?.latitude,
         lng: pos?.longitude,
+        accuracyM: pos?.accuracy,
+        locationTimestamp: pos?.timestamp,
       );
 
       ref.invalidate(jobDetailProvider(widget.id));
@@ -237,7 +254,7 @@ class _S extends ConsumerState<ActiveJobScreen> {
           'Camera access is blocked. Enable camera access in Android app settings.',
         'no_available_camera' =>
           'No camera is available on this device.',
-        _ => 'Could not open the camera (${e.code}). Please try again.',
+        _ => 'Could not open the camera. Please try again.',
       };
       context.showMessage(message);
       return null;

@@ -62,11 +62,23 @@ class LocationService {
   }
 
   Future<Position?> currentPosition() async {
-    if (_last != null) return _last;
     try {
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      ).timeout(const Duration(seconds: 8));
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) return null;
+      // Never use a cached tracking ping to authorize a physical handover.
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+          timeLimit: Duration(seconds: 12),
+        ),
+      ).timeout(const Duration(seconds: 14));
+      _last = position;
+      return position;
     } catch (_) {
       return null;
     }
