@@ -135,8 +135,26 @@ class _S extends ConsumerState<ActiveJobScreen> {
     setState(() => _busy = true);
     try {
       final proofKind = RiderFlow.requiredProofFor(next);
-      File? photo;
+      final requiresGeofence =
+          next == RiderFlow.pickedUp || next == RiderFlow.delivered;
 
+      // Obtain a fresh GPS fix before opening the camera. Never use the
+      // background tracking stream's cached position for a confirmation.
+      final pos = await ref.read(locationServiceProvider).currentPosition();
+      if (requiresGeofence && pos == null) {
+        if (mounted) context.showMessage(
+          'Unable to get your current location. Enable GPS and try again.',
+        );
+        return;
+      }
+      if (requiresGeofence && pos!.accuracy > 50) {
+        if (mounted) context.showMessage(
+          'GPS accuracy is ${pos.accuracy.toStringAsFixed(0)}m. Move to an open area and refresh your location.',
+        );
+        return;
+      }
+
+      File? photo;
       if (proofKind != null) {
         photo = await _capturePhoto();
         if (photo == null) {
@@ -147,7 +165,6 @@ class _S extends ConsumerState<ActiveJobScreen> {
         }
       }
 
-      final pos = await ref.read(locationServiceProvider).currentPosition();
       final repo = ref.read(jobRepositoryProvider);
 
       // Upload proof first. The backend status transition must never succeed
@@ -159,6 +176,8 @@ class _S extends ConsumerState<ActiveJobScreen> {
           file: photo,
           lat: pos?.latitude,
           lng: pos?.longitude,
+          accuracyM: pos?.accuracy,
+          locationTimestamp: pos?.timestamp,
         );
       }
 
@@ -167,6 +186,8 @@ class _S extends ConsumerState<ActiveJobScreen> {
         next,
         lat: pos?.latitude,
         lng: pos?.longitude,
+        accuracyM: pos?.accuracy,
+        locationTimestamp: pos?.timestamp,
       );
 
       ref.invalidate(jobDetailProvider(widget.id));
