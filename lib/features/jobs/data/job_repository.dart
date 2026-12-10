@@ -82,8 +82,9 @@ class JobRepository {
     });
   }
 
-  /// Upload a proof photo, then attach it to the shipment.
-  /// The backend requires the proof to exist BEFORE the matching status change.
+  /// Upload and attach a proof photo in one authenticated multipart request.
+  /// The backend stores the image privately and creates its shipment proof
+  /// record atomically before the matching status transition.
   Future<void> uploadProof({
     required String shipmentId,
     required String kind,
@@ -93,30 +94,25 @@ class JobRepository {
   }) async {
     final name = file.path.split(Platform.pathSeparator).last;
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
+    final mimeSubtype = switch (ext) {
+      'png' => 'png',
+      'webp' => 'webp',
+      'heic' => 'heic',
+      _ => 'jpeg',
+    };
+
     final form = FormData.fromMap({
-      'purpose': 'proof',
-      'file': await MultipartFile.fromFile(file.path, filename: name,
-          contentType: MediaType('image', ext == 'png' ? 'png' : 'jpeg')),
-    });
-
-    final up = await _api.postForm('/api/uploads', form);
-    final url = (up['data']?['url'] ?? up['data']?['file_url'])?.toString();
-    if (url == null || url.isEmpty) {
-      throw const AppException(
-        message: 'Photo upload failed',
-        hint: 'Please try taking the photo again.',
-        kind: AppErrorKind.server,
-      );
-    }
-
-    await _api.post('/api/shipments/$shipmentId/proofs', body: {
       'kind': kind,
-      'file_url': url,
-      'mime_type': up['data']?['mime_type'] ?? 'image/jpeg',
-      'file_size': up['data']?['file_size'],
-      if (lat != null) 'lat': lat,
-      if (lng != null) 'lng': lng,
+      'file': await MultipartFile.fromFile(
+        file.path,
+        filename: name,
+        contentType: MediaType('image', mimeSubtype),
+      ),
+      if (lat != null) 'lat': lat.toString(),
+      if (lng != null) 'lng': lng.toString(),
     });
+
+    await _api.postForm('/api/shipments/$shipmentId/proofs', form);
   }
 
   Future<void> setStatus(String status) async =>

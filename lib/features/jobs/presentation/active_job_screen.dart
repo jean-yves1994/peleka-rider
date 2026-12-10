@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'package:path/path.dart' as p;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,6 +33,9 @@ class ActiveJobScreen extends ConsumerStatefulWidget {
 
 class _S extends ConsumerState<ActiveJobScreen> {
   bool _busy = false;
+  final ImagePicker _picker = ImagePicker();
+  XFile? _recoveredPhoto;
+  bool _recoveringLostPhoto = false;
 
   @override
   void initState() {
@@ -39,7 +44,33 @@ class _S extends ConsumerState<ActiveJobScreen> {
     // tracking pings start flowing.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(locationServiceProvider).setActiveShipment(widget.id);
+      _recoverLostCameraResult();
     });
+  }
+
+  /// Android may destroy the activity while the external camera is open.
+  /// Recover the captured image when Flutter recreates the app.
+  Future<void> _recoverLostCameraResult() async {
+    if (_recoveringLostPhoto) return;
+    _recoveringLostPhoto = true;
+    try {
+      final response = await _picker.retrieveLostData();
+      if (response.isEmpty) return;
+      if (response.files != null && response.files!.isNotEmpty) {
+        _recoveredPhoto = response.files!.first;
+        if (mounted) {
+          context.showMessage(
+            'Your previous camera photo was recovered. Tap the confirmation button to attach it.',
+          );
+        }
+      } else if (response.exception != null && mounted) {
+        context.showMessage('The previous camera capture could not be recovered. Please take the photo again.');
+      }
+    } catch (_) {
+      // Recovery is best-effort; normal capture remains available.
+    } finally {
+      _recoveringLostPhoto = false;
+    }
   }
 
   @override
@@ -64,51 +95,79 @@ class _S extends ConsumerState<ActiveJobScreen> {
 
   // ── Navigation hand-off ──────────────────────────────────────────
   Future<void> _navigate(double lat, double lng, String label) async {
-    // geo: lets the rider use whichever maps app they trust, rather than
-    // forcing Google Maps.
-    final geo = Uri.parse('geo:$lat,$lng?q=$lat,$lng($label)');
-    final gmaps = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving');
+    // Use Google's universal directions URL. Android opens the Google Maps
+    // app when installed and otherwise falls back to the browser.
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': '$lat,$lng',
+      'destination_place_id': '',
+      'travelmode': 'driving',
+      'dir_action': 'navigate',
+    });
     try {
-      if (await canLaunchUrl(geo)) {
-        await launchUrl(geo, mode: LaunchMode.externalApplication);
-        return;
+      final opened = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        context.showMessage('Unable to open Google Maps. Check your connection and try again.');
       }
-      await launchUrl(gmaps, mode: LaunchMode.externalApplication);
     } catch (_) {
-      if (mounted) context.showMessage('No navigation app found');
+      if (mounted) context.showMessage('Unable to open Google Maps. Please try again.');
     }
   }
 
   // ── Status progression (with proof enforcement) ──────────────────
   Future<void> _advance(Shipment s) async {
+    if (_busy) return;
     final next = RiderFlow.next(s.status);
     if (next == null) return;
 
-    final proofKind = RiderFlow.requiredProofFor(next);
-    File? photo;
-
-    if (proofKind != null) {
-      photo = await _capturePhoto(next == RiderFlow.delivered
-          ? 'Photo of the delivered parcel'
-          : 'Photo of the parcel at pickup');
-      if (photo == null) return; // rider backed out
-    }
+    // Fail closed: delivery cannot start until the backend-confirmed status
+    // has advanced beyond pickup. This also protects against stale UI taps.
+    final hasPickedUp = {
+      RiderFlow.pickedUp,
+      RiderFlow.inTransit,
+      RiderFlow.outForDelivery,
+    }.contains(s.status);
+    if (next == RiderFlow.delivered && !hasPickedUp) return;
 
     setState(() => _busy = true);
     try {
+      final proofKind = RiderFlow.requiredProofFor(next);
+      File? photo;
+
+      if (proofKind != null) {
+        photo = await _capturePhoto();
+        if (photo == null) {
+          if (mounted) {
+            context.showMessage('A live camera photo is required to continue.');
+          }
+          return;
+        }
+      }
+
       final pos = await ref.read(locationServiceProvider).currentPosition();
       final repo = ref.read(jobRepositoryProvider);
 
-      // Proof must land BEFORE the status change or the backend rejects it.
+      // Upload proof first. The backend status transition must never succeed
+      // without its corresponding proof record.
       if (proofKind != null && photo != null) {
         await repo.uploadProof(
-          shipmentId: s.id, kind: proofKind, file: photo,
-          lat: pos?.latitude, lng: pos?.longitude,
+          shipmentId: s.id,
+          kind: proofKind,
+          file: photo,
+          lat: pos?.latitude,
+          lng: pos?.longitude,
         );
       }
 
-      await repo.updateStatus(s.id, next, lat: pos?.latitude, lng: pos?.longitude);
+      await repo.updateStatus(
+        s.id,
+        next,
+        lat: pos?.latitude,
+        lng: pos?.longitude,
+      );
 
       ref.invalidate(jobDetailProvider(widget.id));
       ref.invalidate(activeJobsProvider);
@@ -127,67 +186,66 @@ class _S extends ConsumerState<ActiveJobScreen> {
     }
   }
 
-  Future<File?> _capturePhoto(String prompt) async {
-    final choice = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 40, height: 4,
-                decoration: BoxDecoration(
-                    color: AppColors.mist, borderRadius: BorderRadius.circular(4))),
-            const SizedBox(height: 18),
-            Text(prompt, textAlign: TextAlign.center, style: const TextStyle(
-                fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.charcoal)),
-            const SizedBox(height: 6),
-            const Text('This is required before the status can change.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.ash)),
-            const SizedBox(height: 18),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined, color: AppColors.charcoal),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera)),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined, color: AppColors.graphite),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
-            const SizedBox(height: 6),
-          ]),
-        ),
-      ),
-    );
-    if (choice == null) return null;
-
+  Future<File?> _capturePhoto() async {
+    // Proof photos must be captured live. Gallery uploads are deliberately
+    // excluded so an old image cannot be used as pickup/delivery evidence.
     try {
-      final picked = await ImagePicker().pickImage(
-        source: choice,
-        imageQuality: 60,
-        maxWidth: 1280,
-        maxHeight: 1280, // maxWidth alone leaves a portrait photo unbounded
-      );
+      final picked = _recoveredPhoto ??
+          await _picker.pickImage(
+            source: ImageSource.camera,
+            imageQuality: 72,
+            maxWidth: 1600,
+            maxHeight: 1600,
+            requestFullMetadata: false,
+          );
+      _recoveredPhoto = null;
       if (picked == null) return null;
 
-      // The backend runs as a Vercel serverless function, so the request body
-      // is capped at 4.5 MB. Fail here — with a retry — rather than letting the
-      // rider discover it as a 400 while standing at a doorstep.
-      final file = File(picked.path);
+      final source = File(picked.path);
+      if (!await source.exists()) {
+        throw const FileSystemException('The camera image is no longer available.');
+      }
+
+      // Persist the camera result in app-owned temporary storage before any
+      // network work. Android's cache-backed picker file may be reclaimed.
+      final tempDir = await getTemporaryDirectory();
+      final extension = p.extension(picked.path).isEmpty ? '.jpg' : p.extension(picked.path);
+      final file = await source.copy(
+        p.join(tempDir.path, 'proof_${DateTime.now().microsecondsSinceEpoch}$extension'),
+      );
+
+      // Vercel serverless request-body limit is 4.5 MB. Keep a margin for
+      // multipart overhead and return a clear retry instruction.
       final bytes = await file.length();
+      if (bytes == 0) {
+        if (mounted) context.showMessage('The camera returned an empty photo. Please try again.');
+        return null;
+      }
       if (bytes > 4 * 1024 * 1024) {
         if (mounted) {
           context.showMessage(
-            'That photo is ${(bytes / 1024 / 1024).toStringAsFixed(1)} MB — too large. '
-            'Please retake it.');
+            'Photo is ${(bytes / 1024 / 1024).toStringAsFixed(1)} MB. Please retake it closer or with less detail.',
+          );
         }
         return null;
       }
       return file;
-    } catch (_) {
-      if (mounted) context.showMessage('Camera unavailable');
+    } on PlatformException catch (e) {
+      if (!mounted) return null;
+      final message = switch (e.code) {
+        'camera_access_denied' || 'camera_access_denied_without_prompt' =>
+          'Camera access is blocked. Enable camera access in Android app settings.',
+        'no_available_camera' =>
+          'No camera is available on this device.',
+        _ => 'Could not open the camera (${e.code}). Please try again.',
+      };
+      context.showMessage(message);
+      return null;
+    } on FileSystemException {
+      if (mounted) context.showMessage('The photo could not be read. Please take it again.');
+      return null;
+    } catch (e) {
+      if (mounted) context.showMessage('Camera capture failed. Please try again.');
       return null;
     }
   }
@@ -261,9 +319,15 @@ class _S extends ConsumerState<ActiveJobScreen> {
   Widget _body(Shipment s) {
     final pickup = LatLng(s.pickupLat, s.pickupLng);
     final delivery = LatLng(s.deliveryLat, s.deliveryLng);
-    // Before pickup the rider heads to the sender; after, to the recipient.
-    final headingToPickup =
-        s.status == RiderFlow.assigned || s.status == RiderFlow.enRoute;
+    // Fail closed: only the three backend-confirmed post-pickup states
+    // unlock delivery navigation. Unknown/new statuses remain pickup-bound.
+    const postPickupStatuses = {
+      RiderFlow.pickedUp,
+      RiderFlow.inTransit,
+      RiderFlow.outForDelivery,
+      RiderFlow.delivered,
+    };
+    final headingToPickup = !postPickupStatuses.contains(s.status);
 
     return Column(children: [
       SizedBox(
@@ -313,7 +377,9 @@ class _S extends ConsumerState<ActiveJobScreen> {
               notes: s.pickupNotes,
               highlighted: headingToPickup,
               onCall: () => _call(s.senderPhone, 'Sender'),
-              onNavigate: () => _navigate(s.pickupLat, s.pickupLng, s.pickupAddress),
+              onNavigate: headingToPickup
+                  ? () => _navigate(s.pickupLat, s.pickupLng, s.pickupAddress)
+                  : null,
             ),
             const SizedBox(height: 12),
             _PartyCard(
@@ -325,7 +391,9 @@ class _S extends ConsumerState<ActiveJobScreen> {
               notes: s.deliveryNotes,
               highlighted: !headingToPickup,
               onCall: () => _call(s.recipientPhone, 'Recipient'),
-              onNavigate: () => _navigate(s.deliveryLat, s.deliveryLng, s.deliveryAddress),
+              onNavigate: headingToPickup
+                  ? null
+                  : () => _navigate(s.deliveryLat, s.deliveryLng, s.deliveryAddress),
             ),
             const SizedBox(height: 12),
 
@@ -415,7 +483,7 @@ class _PartyCard extends StatelessWidget {
   final String? notes;
   final bool highlighted;
   final VoidCallback onCall;
-  final VoidCallback onNavigate;
+  final VoidCallback? onNavigate;
 
   const _PartyCard({
     required this.icon, required this.heading, required this.name,
@@ -489,14 +557,30 @@ class _PartyCard extends StatelessWidget {
                 onPressed: onCall),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.navigation_outlined, size: 16),
-                label: const Text('Navigate'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12)),
-                onPressed: onNavigate),
-            ),
+            if (onNavigate != null)
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.navigation_outlined, size: 16),
+                  label: const Text('Navigate'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12)),
+                  onPressed: onNavigate),
+              )
+            else
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.cloud,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Available after pickup',
+                    style: TextStyle(fontSize: 12, color: AppColors.ash),
+                  ),
+                ),
+              ),
           ]),
         ]),
       );

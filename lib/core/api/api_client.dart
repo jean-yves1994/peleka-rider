@@ -37,20 +37,6 @@ class ApiClient {
         h.next(o);
       },
 
-      onResponse: (r, h) {
-        // A tunnel warning page returns HTML with a 200.
-        if (r.data is String && (r.data as String).trimLeft().startsWith('<')) {
-          return h.reject(DioException(
-            requestOptions: r.requestOptions, response: r,
-            error: const AppException(
-              message: 'Service temporarily unavailable',
-              hint: 'This is on our side. Please try again shortly.',
-              kind: AppErrorKind.server),
-          ));
-        }
-        h.next(r);
-      },
-
       onError: (err, h) async {
         final req = err.requestOptions;
         final is401 = err.response?.statusCode == 401;
@@ -80,6 +66,14 @@ class ApiClient {
 
         final friendly = AppException.from(err);
         if (kDebugMode) {
+          // Diagnostic details for API failures. Never print request headers or tokens.
+          debugPrint('[api] ERROR DETAILS');
+          debugPrint('[api] status: ${err.response?.statusCode}');
+          final responseBody = err.response?.data;
+          final responseText = responseBody?.toString() ?? '(empty)';
+          debugPrint('[api] response: ${responseText.length > 1000 ? responseText.substring(0, 1000) : responseText}');
+          debugPrint('[api] message: ${err.message}');
+          debugPrint('[api] request content-type: ${req.contentType}');
           debugPrint('[api] ✗ ${req.method} ${req.uri} '
               '→ ${friendly.status ?? err.type.name} ${friendly.code ?? ''}');
         }
@@ -126,7 +120,11 @@ class ApiClient {
       _run(() => dio.patch(p, data: body));
   Future<Map<String, dynamic>> delete(String p) => _run(() => dio.delete(p));
   Future<Map<String, dynamic>> postForm(String p, FormData form) =>
-      _run(() => dio.post(p, data: form));
+      _run(() => dio.post(
+        p,
+        data: form,
+        options: Options(contentType: Headers.multipartFormDataContentType),
+      ));
 
   Future<Map<String, dynamic>> _run(Future<Response> Function() call) async {
     try {
