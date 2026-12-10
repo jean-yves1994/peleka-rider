@@ -61,13 +61,17 @@ class LocationService {
     _activeShipmentId = null;
   }
 
+  /// Always request a fresh fix. Cached stream positions can be stale when a
+  /// rider taps pickup/delivery after waiting at the stop.
   Future<Position?> currentPosition() async {
-    if (_last != null) return _last;
     try {
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      ).timeout(const Duration(seconds: 8));
-    } catch (_) {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.best),
+      ).timeout(const Duration(seconds: 15));
+      _last = position;
+      return position;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[location] fresh position failed: $e');
       return null;
     }
   }
