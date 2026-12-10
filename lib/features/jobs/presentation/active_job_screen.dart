@@ -138,8 +138,19 @@ class _S extends ConsumerState<ActiveJobScreen> {
       final requiresGeofence =
           next == RiderFlow.pickedUp || next == RiderFlow.delivered;
 
-      // Obtain a fresh GPS fix before opening the camera. Never use the
-      // background tracking stream's cached position for a confirmation.
+      File? photo;
+      if (proofKind != null) {
+        photo = await _capturePhoto();
+        if (photo == null) {
+          if (mounted) {
+            context.showMessage('A live camera photo is required to continue.');
+          }
+          return;
+        }
+      }
+
+      // Obtain a fresh GPS fix after capture so the location timestamp is
+      // current when the proof is uploaded and the status is confirmed.
       final pos = await ref.read(locationServiceProvider).currentPosition();
       if (requiresGeofence && pos == null) {
         if (mounted) context.showMessage(
@@ -152,17 +163,6 @@ class _S extends ConsumerState<ActiveJobScreen> {
           'GPS accuracy is ${pos.accuracy.toStringAsFixed(0)}m. Move to an open area and refresh your location.',
         );
         return;
-      }
-
-      File? photo;
-      if (proofKind != null) {
-        photo = await _capturePhoto();
-        if (photo == null) {
-          if (mounted) {
-            context.showMessage('A live camera photo is required to continue.');
-          }
-          return;
-        }
       }
 
       final repo = ref.read(jobRepositoryProvider);
