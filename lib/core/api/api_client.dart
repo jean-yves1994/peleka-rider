@@ -29,7 +29,8 @@ class ApiClient {
         )) {
     dio.interceptors.add(InterceptorsWrapper(
       onRequest: (o, h) async {
-        final t = await _st.readAccessToken();
+        final isLogin = o.path.endsWith('/api/auth/login') || o.path.endsWith('/auth/login');
+        final t = isLogin ? null : await _st.readAccessToken();
         if (t != null && o.headers['Authorization'] == null) {
           o.headers['Authorization'] = 'Bearer $t';
         }
@@ -42,8 +43,11 @@ class ApiClient {
         final is401 = err.response?.statusCode == 401;
         final retried = req.extra['retried'] == true;
         final isRefresh = req.path.endsWith('/api/auth/refresh');
+        final isLogin = req.path.endsWith('/api/auth/login') || req.path.endsWith('/auth/login');
 
-        if (is401 && !retried && !isRefresh) {
+        // Login failures must be handled as credential errors, never as an
+        // expired-session event. A stale stored token must not trigger refresh.
+        if (is401 && !retried && !isRefresh && !isLogin) {
           final rt = await _st.readRefreshToken();
           // Signed out — report quietly rather than thrashing the refresh endpoint.
           if (rt == null) {
