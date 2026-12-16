@@ -94,6 +94,23 @@ class AppException implements Exception {
       }
     }
 
+    final isLogin = e.requestOptions.path.endsWith('/api/auth/login') ||
+        e.requestOptions.path.endsWith('/auth/login');
+
+    // Avoid account enumeration: do not reveal whether an email/phone exists,
+    // whether its password is wrong, or whether the account is restricted.
+    // Keep the message useful without exposing account/security state.
+    if (isLogin && status != 429 && status != null && status >= 400 && status < 500) {
+      return AppException(
+        message: "We couldn't sign you in",
+        hint: 'Check your email or phone number and password. If you still need help, contact dispatch.',
+        kind: AppErrorKind.validation,
+        code: 'SIGN_IN_FAILED',
+        status: status,
+        cause: e,
+      );
+    }
+
     final byCode = _byBusinessCode(code);
     if (byCode != null) return byCode;
 
